@@ -129,6 +129,18 @@ export CHATTERBOX_CFG_WEIGHT=0.3  # Normal speed
 
 The web interface opens at `http://localhost:8501`
 
+## Container deployment
+
+Vercel Functions are not suitable for this application: its video and ML dependencies exceed Vercel's function bundle limit, and video generation needs persistent storage and background processing. Deploy the Docker image to a container host instead (for example, Render, Railway, or your own server).
+
+The container listens on `0.0.0.0` and uses the host-provided `PORT` environment variable, defaulting to `8501`. For generated videos and cached downloads to survive restarts, attach persistent storage at `/MoneyPrinterTurbo/storage`. Configure API credentials in `config.toml` using your host's secure file/secret management.
+
+To run the same container locally:
+
+```bash
+docker compose up --build webui
+```
+
 ## 🔧 Troubleshooting
 
 <details>
