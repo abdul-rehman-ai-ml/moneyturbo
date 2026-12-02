@@ -512,7 +512,7 @@ with left_panel:
         # Channel name: finished videos are also exported to
         # youtube/<channel>/<shorts|long>/<DDmon>/<title>.mp4
         export_channel_name = st.text_input(
-            "Channel Name (export folder: youtube/<channel>/shorts|long/<date>/)",
+            "Channel Name",
             value=config.ui.get("channel_name", ""),
             key="export_channel_input",
         ).strip()
@@ -1315,42 +1315,45 @@ if start_button:
         st.stop()
 
     video_files = result.get("videos", [])
-    _export_msgs = []
-    # Export finished videos into youtube/<channel>/<shorts|long>/<DDmon>/
+    # Finished videos are no longer copied into a youtube/ folder inside the project.
+    # They are offered as a browser download (started automatically when ready).
     try:
-        import re as _re, shutil as _shutil
-        from datetime import datetime as _dt
+        import re as _re
         _slug = lambda t: _re.sub(r"[^a-z0-9]+", "-", (t or "").lower()).strip("-")
-        _channel = _slug(export_channel_name).replace("-", "") or "general"
-        _aspect = getattr(params.video_aspect, "value", str(params.video_aspect))
-        _kind = "shorts" if _aspect == "9:16" else "long"
-        _day = _dt.now().strftime("%d%b").lower()
-        _export_dir = os.path.join(root_dir, "youtube", _channel, _kind, _day)
-        os.makedirs(_export_dir, exist_ok=True)
         _title = _slug(params.video_subject)[:60] or task_id[:8]
+        st.success(tr("Video Generation Completed"))
         for _i, _src in enumerate(video_files, start=1):
             _name = _title if len(video_files) == 1 else f"{_title}-{_i}"
-            _dst = os.path.join(_export_dir, f"{_name}.mp4")
-            _n = 2
-            while os.path.exists(_dst):
-                _dst = os.path.join(_export_dir, f"{_name}-v{_n}.mp4")
-                _n += 1
-            _shutil.copyfile(_src, _dst)
-            logger.info(f"exported to: {_dst}")
-            _export_msgs.append(f"Exported to: {_dst}")
-    except Exception as _e:
-        logger.error(f"export failed: {_e}")
-
-    try:
-        st.success(tr("Video Generation Completed"))
-        for _m in _export_msgs:
-            st.success(_m)
+            with open(_src, "rb") as _f:
+                _data = _f.read()
+            try:
+                st.download_button(
+                    f"Download {_name}.mp4", data=_data, file_name=f"{_name}.mp4",
+                    mime="video/mp4", key=f"dl_{task_id}_{_i}", on_click="ignore",
+                )
+            except TypeError:
+                st.download_button(
+                    f"Download {_name}.mp4", data=_data, file_name=f"{_name}.mp4",
+                    mime="video/mp4", key=f"dl_{task_id}_{_i}",
+                )
+            logger.info(f"ready for download: {_name}.mp4")
         if video_files:
+            # Click the download button(s) once so the file lands in the browser's Downloads folder
+            st.components.v1.html(
+                """<script>
+                setTimeout(function(){
+                  var b = parent.document.querySelectorAll('[data-testid="stDownloadButton"] button, [data-testid="stDownloadButton"] a');
+                  b.forEach(function(x, i){ setTimeout(function(){ x.click(); }, i * 1500); });
+                }, 1200);
+                </script>""", height=0, width=0)
             player_cols = st.columns(len(video_files) * 2 + 1)
             for i, url in enumerate(video_files):
                 player_cols[i * 2 + 1].video(url)
-    except BaseException:
-        pass
+    except BaseException as _e:
+        try:
+            logger.error(f"download step failed: {_e}")
+        except BaseException:
+            pass
 
     open_task_folder(task_id)
     logger.info(tr("Video Generation Completed"))

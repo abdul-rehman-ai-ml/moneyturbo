@@ -202,19 +202,23 @@ def save_video(video_url: str, save_dir: str = "", search_term: str = "", thumbn
     try:
         with requests.get(video_url, headers=headers, proxies=config.proxy, timeout=(30, 30), stream=True) as _r:
             _r.raise_for_status()
-            with open(video_path, "wb") as f:
+            # write to a temporary name first so an interrupted download never leaves a broken clip in the cache
+            _part_path = f"{video_path}.part"
+            with open(_part_path, "wb") as f:
                 for _chunk in _r.iter_content(chunk_size=1 << 18):
                     if _chunk:
                         f.write(_chunk)
                     if _time.time() > _deadline:
                         raise TimeoutError("download took longer than 150 seconds")
+            os.replace(_part_path, video_path)
     except Exception as _e:
         logger.warning(f"skipping slow or failed download: {video_url} => {_e}")
-        try:
-            if os.path.exists(video_path):
-                os.remove(video_path)
-        except Exception:
-            pass
+        for _p in (f"{video_path}.part", video_path):
+            try:
+                if os.path.exists(_p):
+                    os.remove(_p)
+            except Exception:
+                pass
         return ""
 
     if os.path.exists(video_path) and os.path.getsize(video_path) > 0:

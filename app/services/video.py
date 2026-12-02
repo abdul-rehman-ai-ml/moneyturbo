@@ -150,6 +150,10 @@ def combine_videos(
 ) -> str:
     audio_clip = AudioFileClip(audio_file)
     audio_duration = audio_clip.duration
+    try:
+        audio_clip.close()
+    except Exception:
+        pass
     logger.info(f"audio duration: {audio_duration} seconds")
     # Required duration of each clip
     req_dur = audio_duration / len(video_paths)
@@ -271,6 +275,7 @@ def combine_videos(
                     codec=video_codec,
                     bitrate=video_bitrate,
                     audio_bitrate=audio_bitrate,
+                    temp_audiofile_path=output_dir,
                     ffmpeg_params=quality_params
                 )
                 
@@ -281,6 +286,10 @@ def combine_videos(
                 
             except Exception as e:
                 logger.error(f"failed to process semantic clip: {str(e)}")
+                try:
+                    close_clip(clip)
+                except Exception:
+                    pass
         
     else:
         # Original random/sequential logic
@@ -371,6 +380,7 @@ def combine_videos(
                     codec=video_codec,
                     bitrate=video_bitrate,
                     audio_bitrate=audio_bitrate,
+                    temp_audiofile_path=output_dir,
                     ffmpeg_params=quality_params
                 )
                 
@@ -1018,6 +1028,11 @@ def generate_video(
         ffmpeg_params=quality_params
     )
     video_clip.close()
+    try:
+        # release the voice/music readers too, so long sessions do not pile up open files
+        audio_clip.close()
+    except Exception:
+        pass
     del video_clip
 
 

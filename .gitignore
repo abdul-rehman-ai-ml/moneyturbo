@@ -26,3 +26,6 @@ node_modules
 
 venv/
 .venv
+# temporary audio files left by interrupted renders
+*TEMP_MPY*
+/youtube/

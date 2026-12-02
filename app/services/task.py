@@ -255,6 +255,13 @@ def generate_final_videos(
         _progress += 50 / params.video_count / 2
         sm.state.update_task(task_id, progress=_progress)
 
+        if not path.exists(combined_video_path) or path.getsize(combined_video_path) == 0:
+            logger.error(
+                f"no usable video clips for video {index}: every stock clip failed to load or process. "
+                f"Try different keywords or check the disk space."
+            )
+            continue
+
         final_video_path = path.join(utils.task_dir(task_id), f"final-{index}.mp4")
 
         logger.info(f"\n\n## generating video: {index} => {final_video_path}")
@@ -395,6 +402,36 @@ def start(task_id, params: VideoParams, stop_at: str = "video"):
         task_id, state=const.TASK_STATE_COMPLETE, progress=100, **kwargs
     )
     return kwargs
+
+
+_start_unguarded = start
+
+
+def start(task_id, params: VideoParams, stop_at: str = "video"):
+    """Run a task; on any unexpected error log it, mark the task failed and return None."""
+    try:
+        import shutil
+
+        free_gb = shutil.disk_usage(utils.storage_dir(create=True)).free / (1024 ** 3)
+        if free_gb < 2:
+            logger.error(
+                f"not enough free disk space ({free_gb:.1f} GB). Free at least 2 GB "
+                f"(old folders in storage/tasks and storage/cache_videos are safe to delete) and try again."
+            )
+            sm.state.update_task(task_id, state=const.TASK_STATE_FAILED)
+            return None
+    except Exception as e:
+        logger.warning(f"disk space check skipped: {str(e)}")
+
+    try:
+        return _start_unguarded(task_id, params, stop_at)
+    except Exception as e:
+        logger.exception(f"task {task_id} failed with an unexpected error: {str(e)}")
+        try:
+            sm.state.update_task(task_id, state=const.TASK_STATE_FAILED)
+        except Exception:
+            pass
+        return None
 
 
 if __name__ == "__main__":

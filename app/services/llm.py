@@ -110,7 +110,7 @@ def _generate_response(prompt: str) -> str:
                     }
                     
                     # Make the API request
-                    response = requests.post(base_url, headers=headers, json=payload)
+                    response = requests.post(base_url, headers=headers, json=payload, timeout=(15, 180))
                     response.raise_for_status()
                     result = response.json()
                     
@@ -223,6 +223,7 @@ def _generate_response(prompt: str) -> str:
                             {"role": "user", "content": prompt},
                         ]
                     },
+                    timeout=(15, 180),
                 )
                 result = response.json()
                 logger.info(result)
@@ -235,7 +236,8 @@ def _generate_response(prompt: str) -> str:
                         "grant_type": "client_credentials",
                         "client_id": api_key,
                         "client_secret": secret_key,
-                    }
+                    },
+                    timeout=(15, 60),
                 )
                 access_token = response.json().get("access_token")
                 url = f"{base_url}?access_token={access_token}"

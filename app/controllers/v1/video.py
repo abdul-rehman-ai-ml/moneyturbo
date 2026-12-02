@@ -199,6 +199,15 @@ def get_bgm_list(request: Request):
     return utils.get_response(200, response)
 
 
+def _safe_task_file(file_path: str) -> str:
+    """Resolve a requested path inside the tasks directory; reject anything outside it or missing."""
+    tasks_dir = os.path.realpath(utils.task_dir())
+    full_path = os.path.realpath(os.path.join(tasks_dir, file_path.lstrip("/\\")))
+    if not full_path.startswith(tasks_dir + os.sep) or not os.path.isfile(full_path):
+        raise HttpException("", status_code=404, message="file not found")
+    return full_path
+
+
 @router.post(
     "/musics",
     response_model=BgmUploadResponse,
@@ -207,9 +216,10 @@ def get_bgm_list(request: Request):
 def upload_bgm_file(request: Request, file: UploadFile = File(...)):
     request_id = base.get_task_id(request)
     # check file ext
-    if file.filename.endswith("mp3"):
+    safe_name = os.path.basename((file.filename or "").replace("\\", "/"))
+    if safe_name.lower().endswith(".mp3") and safe_name not in (".mp3",):
         song_dir = utils.song_dir()
-        save_path = os.path.join(song_dir, file.filename)
+        save_path = os.path.join(song_dir, safe_name)
         # save file
         with open(save_path, "wb+") as buffer:
             # If the file already exists, it will be overwritten
@@ -225,21 +235,25 @@ def upload_bgm_file(request: Request, file: UploadFile = File(...)):
 
 @router.get("/stream/{file_path:path}")
 async def stream_video(request: Request, file_path: str):
-    tasks_dir = utils.task_dir()
-    video_path = os.path.join(tasks_dir, file_path)
+    video_path = _safe_task_file(file_path)
     range_header = request.headers.get("Range")
     video_size = os.path.getsize(video_path)
     start, end = 0, video_size - 1
 
     length = video_size
     if range_header:
-        range_ = range_header.split("bytes=")[1]
-        start, end = [int(part) if part else None for part in range_.split("-")]
-        if start is None:
-            start = video_size - end
-            end = video_size - 1
-        if end is None:
-            end = video_size - 1
+        try:
+            range_ = range_header.split("bytes=")[1]
+            start, end = [int(part) if part else None for part in range_.split("-")[:2]]
+            if start is None:
+                start = max(0, video_size - end)
+                end = video_size - 1
+            if end is None or end >= video_size:
+                end = video_size - 1
+            if start < 0 or start > end:
+                raise ValueError("range out of bounds")
+        except (IndexError, ValueError, TypeError):
+            raise HttpException("", status_code=416, message="invalid range")
         length = end - start + 1
 
     def file_iterator(file_path, offset=0, bytes_to_read=None):
@@ -273,8 +287,7 @@ async def download_video(_: Request, file_path: str):
     :param file_path: video file path, eg: /cd1727ed-3473-42a2-a7da-4faafafec72b/final-1.mp4
     :return: video file
     """
-    tasks_dir = utils.task_dir()
-    video_path = os.path.join(tasks_dir, file_path)
+    video_path = _safe_task_file(file_path)
     file_path = pathlib.Path(video_path)
     filename = file_path.stem
     extension = file_path.suffix
