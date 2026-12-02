@@ -19,6 +19,10 @@ RUN apt-get update && apt-get install -y \
 # Fix security policy for ImageMagick
 RUN sed -i '/<policy domain="path" rights="none" pattern="@\*"/d' /etc/ImageMagick-6/policy.xml
 
+# Install the CPU-only build of PyTorch first. The default Linux build pulls in NVIDIA GPU
+# libraries (several GB) that a normal server never uses, which makes the image far too big.
+RUN pip install --no-cache-dir torch --index-url https://download.pytorch.org/whl/cpu
+
 # Copy only the requirements.txt first to leverage Docker cache
 COPY requirements.txt ./
 
