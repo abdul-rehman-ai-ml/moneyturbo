@@ -1,0 +1,27 @@
+# Deployment image for a container host (Railway, Render, Fly.io, a VPS with Docker...).
+# NOT for Vercel: this app is a long-running Streamlit server that renders video with ffmpeg.
+#
+#   docker build -f Dockerfile.deploy -t coinfables-video .
+#   docker run -p 8501:8501 -v $(pwd)/config.toml:/app/config.toml coinfables-video
+FROM python:3.11-slim-bookworm
+
+WORKDIR /app
+ENV PYTHONPATH=/app \
+    PYTHONUNBUFFERED=1 \
+    PIP_NO_CACHE_DIR=1
+
+RUN apt-get update && apt-get install -y --no-install-recommends ffmpeg git \
+    && rm -rf /var/lib/apt/lists/*
+
+# CPU-only PyTorch first. The default Linux build bundles NVIDIA GPU libraries (several GB)
+# that a CPU server never uses; this is what made the Vercel bundle 6.7 GB.
+RUN pip install torch --index-url https://download.pytorch.org/whl/cpu
+
+COPY requirements.txt ./
+RUN pip install -r requirements.txt
+
+COPY . .
+
+EXPOSE 8501
+# Hosts such as Railway/Render pass the port in $PORT; default to 8501 elsewhere.
+CMD ["sh", "-c", "streamlit run ./webui/Main.py --server.address=0.0.0.0 --server.port=${PORT:-8501} --server.headless=true --browser.gatherUsageStats=false"]

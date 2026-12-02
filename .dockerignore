@@ -22,3 +22,15 @@ __pycache__/
 
 storage/
 config.toml
+
+# keep the deployment image small
+.venv/
+youtube/
+Claude outputs/
+resource/songs_claimed_do_not_use/
+*TEMP_MPY*
+notebooks/
+test/
+docs/
+.DS_Store
+build/

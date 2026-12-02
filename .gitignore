@@ -29,3 +29,4 @@ venv/
 # temporary audio files left by interrupted renders
 *TEMP_MPY*
 /youtube/
+/build/
